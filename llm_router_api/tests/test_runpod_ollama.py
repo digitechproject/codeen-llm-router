@@ -55,6 +55,42 @@ class TestRunpodOllamaType:
         assert out["input"]["tools"] == payload["tools"]
         assert out["input"]["options"] == {"temperature": 0.2, "num_predict": 64}
 
+    def test_request_body_normalizes_openai_tool_calls_and_null_content(self):
+        t = RunpodOllamaType()
+        payload = {
+            "model": "codeen-free",
+            "stream": True,
+            "messages": [
+                {"role": "user", "content": "check disk"},
+                {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "call_123",
+                            "type": "function",
+                            "function": {
+                                "name": "run_command",
+                                "arguments": '{"command": "powershell Get-Volume"}',
+                            },
+                        }
+                    ],
+                },
+                {
+                    "role": "tool",
+                    "tool_call_id": "call_123",
+                    "content": "Drive C: 120 GB free",
+                },
+            ],
+        }
+        out = t.request_body(payload, provider=None)
+        msgs = out["input"]["messages"]
+        assert msgs[1]["content"] == ""
+        assert msgs[1]["tool_calls"][0]["function"]["arguments"] == {
+            "command": "powershell Get-Volume"
+        }
+        assert msgs[2]["content"] == "Drive C: 120 GB free"
+
 
 class TestRunpodOllamaConverters:
     def test_convert_response_unwraps_list_and_maps_tool_calls(self):

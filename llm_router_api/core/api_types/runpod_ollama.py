@@ -49,6 +49,78 @@ def _convert_ollama_tool_calls(
     return converted or None
 
 
+def _normalize_ollama_tool_calls(raw_calls: Any) -> Optional[List[Dict[str, Any]]]:
+    """Normalize OpenAI ``tool_calls`` (JSON string args) into Ollama format (dict args)."""
+    if not isinstance(raw_calls, list) or not raw_calls:
+        return None
+    normalized: List[Dict[str, Any]] = []
+    for call in raw_calls:
+        if not isinstance(call, dict):
+            continue
+        fn_raw = call.get("function") or {}
+        if not isinstance(fn_raw, dict):
+            continue
+        fn = dict(fn_raw)
+        args = fn.get("arguments")
+        if isinstance(args, str):
+            stripped = args.strip()
+            if not stripped:
+                fn["arguments"] = {}
+            else:
+                try:
+                    parsed = json.loads(stripped)
+                    fn["arguments"] = (
+                        parsed if isinstance(parsed, dict) else {"value": parsed}
+                    )
+                except ValueError:
+                    fn["arguments"] = {}
+        elif args is None or not isinstance(args, dict):
+            fn["arguments"] = {}
+        call_copy = dict(call)
+        call_copy["function"] = fn
+        normalized.append(call_copy)
+    return normalized or None
+
+
+def _normalize_ollama_messages(raw_messages: List[Any]) -> List[Dict[str, Any]]:
+    """Normalize OpenAI chat messages (tool_calls, content parts, nulls) for Ollama."""
+    normalized: List[Dict[str, Any]] = []
+    for raw in raw_messages:
+        if not isinstance(raw, dict):
+            continue
+        msg = dict(raw)
+        content = msg.get("content")
+        if content is None:
+            msg["content"] = ""
+        elif isinstance(content, list):
+            text_parts: List[str] = []
+            images: List[str] = list(msg.get("images") or [])
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                if part.get("type") == "text":
+                    text_parts.append(str(part.get("text") or ""))
+                elif part.get("type") == "image_url":
+                    url = (part.get("image_url") or {}).get("url") or ""
+                    if isinstance(url, str) and ";base64," in url:
+                        images.append(url.split(";base64,", 1)[1])
+            msg["content"] = "\n".join(p for p in text_parts if p)
+            if images:
+                msg["images"] = images
+        elif not isinstance(content, str):
+            msg["content"] = json.dumps(content, ensure_ascii=False)
+
+        if "tool_calls" in msg:
+            calls = _normalize_ollama_tool_calls(msg.get("tool_calls"))
+            if calls:
+                msg["tool_calls"] = calls
+            else:
+                msg.pop("tool_calls", None)
+
+        normalized.append(msg)
+    return normalized
+
+
 class RunpodOllamaType(ApiTypesI):
     """Concrete descriptor for Runpod Serverless ``worker-ollama``."""
 
@@ -87,6 +159,7 @@ class RunpodOllamaType(ApiTypesI):
         messages = list(payload.get("messages") or [])
         if system_message:
             messages = [system_message] + messages
+        messages = _normalize_ollama_messages(messages)
 
         ollama_input: Dict[str, Any] = {
             "messages": messages,
