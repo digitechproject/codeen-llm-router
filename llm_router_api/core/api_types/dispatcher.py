@@ -36,6 +36,7 @@ from llm_router_api.core.api_types.anthropic import AnthropicType
 from llm_router_api.core.api_types.vertex_ai import VertexAiType
 from llm_router_api.core.api_types.bedrock import BedrockType
 from llm_router_api.core.api_types.azure_openai import AzureOpenAiType
+from llm_router_api.core.api_types.runpod_ollama import RunpodOllamaType
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,7 @@ API_TYPES = [
     "vertex_ai",
     "bedrock",
     "azure_openai",
+    "runpod_ollama",
 ]
 
 
@@ -91,6 +93,7 @@ class ApiTypesDispatcher:
         "vertex_ai": VertexAiType,
         "bedrock": BedrockType,
         "azure_openai": AzureOpenAiType,
+        "runpod_ollama": RunpodOllamaType,
     }
 
     # -----------------------------------------------------------------------

@@ -18,6 +18,7 @@ from llm_router_api.core.model_handler import ModelHandler
 from llm_router_api.core.api_types.openai import OpenAIConverters
 from llm_router_api.core.api_types.vertex_ai import VertexAiConverters
 from llm_router_api.core.api_types.bedrock import BedrockConverters
+from llm_router_api.core.api_types.runpod_ollama import RunpodOllamaConverters
 from llm_router_api.base.constants import REST_API_LOG_LEVEL
 from llm_router_api.base.constants_base import OPENAI_COMPATIBLE_PROVIDERS
 from llm_router_api.endpoints.passthrough import PassthroughI
@@ -46,6 +47,12 @@ class OpenAIResponseHandler(PassthroughI, abc.ABC):
             shape.
         """
         resp_json = response.json()
+        if (
+            isinstance(resp_json, dict)
+            and "output" in resp_json
+            and "status" in resp_json
+        ):
+            return RunpodOllamaConverters.convert_response(resp_json)
         if "message" in resp_json:
             return OpenAIConverters.FromOllama.convert(response=resp_json)
         if VertexAiConverters.is_gemini_chat_response(resp_json):

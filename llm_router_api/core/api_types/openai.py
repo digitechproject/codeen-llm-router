@@ -45,6 +45,8 @@ OPENAI_ACCEPTABLE_PARAMS = [
     "tools",
     "input",
     "tool_choice",
+    "parallel_tool_calls",
+    "stream_options",
     "temperature",
     "top_p",
     "max_tokens",

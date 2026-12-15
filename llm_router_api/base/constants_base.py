@@ -82,8 +82,11 @@ VERTEX_AI_PROVIDER = "vertex_ai"
 # endpoints, and likewise kept out of ``OPENAI_COMPATIBLE_PROVIDERS``.
 BEDROCK_PROVIDER = "bedrock"
 
+RUNPOD_OLLAMA_PROVIDER = "runpod_ollama"
+
 ALL_PROVIDERS = OPENAI_COMPATIBLE_PROVIDERS + [
     "ollama",
     VERTEX_AI_PROVIDER,
     BEDROCK_PROVIDER,
+    RUNPOD_OLLAMA_PROVIDER,
 ]

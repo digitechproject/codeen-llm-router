@@ -2015,7 +2015,7 @@ class EndpointWithHttpRequestI(EndpointI, abc.ABC):
             return params
 
         if not model_provider.tool_calling:
-            for _fc in ["tools", "functions"]:
+            for _fc in ["tools", "functions", "tool_choice", "parallel_tool_calls"]:
                 params.pop(_fc, None)
 
         if model_provider.api_type in ["vllm"]:

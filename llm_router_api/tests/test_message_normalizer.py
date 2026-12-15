@@ -266,3 +266,28 @@ class TestEnsureAlternatingRoles:
         message_normalizer.ensure_alternating_roles(params)
         assert first["content"] == "a"
         assert second["content"] == "u"
+
+    def test_tool_calling_conversation_preserved_untouched(self):
+        messages = [
+            {"role": "system", "content": "sys"},
+            {"role": "user", "content": "read two files"},
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [
+                    {"id": "call_1", "type": "function", "function": {"name": "read", "arguments": "{}"}},
+                    {"id": "call_2", "type": "function", "function": {"name": "read", "arguments": "{}"}},
+                ],
+            },
+            {"role": "tool", "tool_call_id": "call_1", "content": "file1"},
+            {"role": "tool", "tool_call_id": "call_2", "content": "file2"},
+        ]
+        params = {"messages": messages}
+        out = message_normalizer.ensure_alternating_roles(params)
+        assert out is params
+        assert out["messages"] is messages
+        assert len(out["messages"]) == 5
+        assert [m.get("tool_call_id") for m in out["messages"][3:]] == [
+            "call_1",
+            "call_2",
+        ]

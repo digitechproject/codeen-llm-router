@@ -8,6 +8,7 @@ together.
 """
 
 import json
+import time
 import datetime
 import requests
 import contextlib
@@ -18,6 +19,7 @@ from typing import Iterator, Dict, Any, Optional
 
 from llm_router_api.base.constants_base import OPENAI_COMPATIBLE_PROVIDERS
 from llm_router_api.core.api_types.bedrock import BedrockConverters
+from llm_router_api.core.api_types.runpod_ollama import RunpodOllamaConverters
 from llm_router_api.core.http_session import get_http_session, http_timeout
 from llm_router_api.core.api_types.dispatcher import ApiTypesDispatcher
 from llm_router_api.core.api_types.eventstream import (
@@ -187,6 +189,7 @@ class StreamConversion(Enum):
     VERTEX = auto()
     VERTEX_TO_OPENAI = auto()
     BEDROCK_TO_OPENAI = auto()
+    RUNPOD_OLLAMA_TO_OPENAI = auto()
 
 
 class StreamHandler:
@@ -770,6 +773,116 @@ class StreamHandler:
                     err = {"error": _request_error_message(exc)}
                     yield f"data: {json.dumps(err)}\n\n".encode("utf-8")
                     return
+
+        return _iter()
+
+    def stream_runpod_ollama_to_openai(
+        self,
+        url: str,
+        payload: Dict[str, Any],
+        method: str,
+        headers: Dict[str, Any],
+        options: Optional[Dict[str, Any]],
+        endpoint,
+        api_model_provider,
+        force_text: Optional[str] = None,
+    ) -> Iterator[bytes]:
+        """
+        Stream Runpod Serverless ``worker-ollama`` (``/run`` + ``/stream/{id}``)
+        and emit OpenAI-compatible SSE ``chat.completion.chunk`` bytes.
+        """
+        if force_text is not None:
+
+            def _forced() -> Iterator[bytes]:
+                with self._model_unsetter(
+                    endpoint, payload, api_model_provider, options
+                ):
+                    yield from self._force_iter_openai(
+                        force_text or "", api_model_provider
+                    )
+
+            return _forced()
+
+        model_name = (
+            getattr(api_model_provider, "model_path", None)
+            or getattr(api_model_provider, "name", None)
+            or ""
+        )
+        timeout = http_timeout(endpoint.timeout)
+        session = get_http_session()
+
+        def _iter() -> Iterator[bytes]:
+            emitted_any = False
+            with self._model_unsetter(
+                endpoint, payload, api_model_provider, options
+            ):
+                try:
+                    run_resp = session.post(
+                        url, json=payload, headers=headers, timeout=timeout
+                    )
+                    _raise_for_status(run_resp)
+                    run_data = run_resp.json()
+                    job_id = run_data.get("id")
+                    if not job_id:
+                        raise ProviderStreamError(
+                            status_code=502,
+                            message="Runpod /run response missing job id",
+                            error_code="invalid_response",
+                        )
+                    base_url = url.rsplit("/run", 1)[0]
+                    stream_url = f"{base_url}/stream/{job_id}"
+                    terminal_statuses = {
+                        "COMPLETED",
+                        "FAILED",
+                        "CANCELLED",
+                        "TIMED_OUT",
+                    }
+                    while True:
+                        poll_resp = session.get(
+                            stream_url, headers=headers, timeout=timeout
+                        )
+                        _raise_for_status(poll_resp)
+                        poll_data = poll_resp.json()
+                        items = poll_data.get("stream") or []
+                        for item in items:
+                            raw_out = (
+                                item.get("output")
+                                if isinstance(item, dict)
+                                else item
+                            )
+                            openai_chunk = (
+                                RunpodOllamaConverters.convert_stream_chunk(
+                                    raw_out,
+                                    chunk_id=job_id,
+                                    model_name=model_name,
+                                )
+                            )
+                            if openai_chunk is not None:
+                                emitted_any = True
+                                yield (
+                                    f"data: {json.dumps(openai_chunk, ensure_ascii=False)}\n\n"
+                                ).encode("utf-8")
+                        status = str(poll_data.get("status") or "").upper()
+                        if status in terminal_statuses:
+                            if status != "COMPLETED" and not emitted_any:
+                                raise ProviderStreamError(
+                                    status_code=502,
+                                    message=f"Runpod job {job_id} ended with status {status}",
+                                    error_code="provider_error",
+                                )
+                            break
+                        if not items:
+                            time.sleep(0.15)
+                    yield b"data: [DONE]\n\n"
+                except ProviderStreamError:
+                    raise
+                except requests.RequestException as exc:
+                    if not emitted_any:
+                        raise _pre_content_failure(exc) from exc
+                    self._log_request_error(endpoint, exc)
+                    err = {"error": _request_error_message(exc)}
+                    yield f"data: {json.dumps(err)}\n\n".encode("utf-8")
+                    yield b"data: [DONE]\n\n"
 
         return _iter()
 
@@ -1522,6 +1635,7 @@ class StreamHandler:
         provider_is_anthropic = provider_type == "anthropic"
         provider_is_vertex = provider_type == "vertex_ai"
         provider_is_bedrock = provider_type == "bedrock"
+        provider_is_runpod_ollama = provider_type == "runpod_ollama"
         provider_is_openai = (
             provider_type in OPENAI_COMPATIBLE_PROVIDERS
             if not provider_is_lmstudio and not provider_is_anthropic
@@ -1545,6 +1659,7 @@ class StreamHandler:
             StreamConversion.VERTEX_TO_OPENAI: False,
             StreamConversion.VERTEX: False,
             StreamConversion.BEDROCK_TO_OPENAI: False,
+            StreamConversion.RUNPOD_OLLAMA_TO_OPENAI: False,
         }
 
         # ------------------------------------#
@@ -1587,6 +1702,8 @@ class StreamHandler:
             # Bedrock streams a binary event stream, never SSE: the dedicated
             # conversion is the only path that can produce OpenAI chunks.
             flags[StreamConversion.BEDROCK_TO_OPENAI] = True
+        elif endpoint_wants_openai and provider_is_runpod_ollama:
+            flags[StreamConversion.RUNPOD_OLLAMA_TO_OPENAI] = True
 
         # ------------------------------------#
         # Native LMStudio conversion checks (must be after passthrough)

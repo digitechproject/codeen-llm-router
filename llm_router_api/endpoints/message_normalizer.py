@@ -243,6 +243,17 @@ def ensure_alternating_roles(
     if not isinstance(messages, list) or len(messages) <= 1:
         return params
 
+    # Preserve tool-calling conversations intact: OpenAI/vLLM require
+    # assistant(tool_calls) -> tool(tool_call_id) sequences (including
+    # consecutive ``tool`` messages for parallel tool calls) without merging
+    # or appending synthetic user turns.
+    if any(
+        isinstance(m, dict)
+        and (m.get("tool_calls") or m.get("tool_call_id") is not None)
+        for m in messages
+    ):
+        return params
+
     if messages_need_fix(messages):
         params["messages"] = build_alternating_messages(messages)
     return params

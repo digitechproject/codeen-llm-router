@@ -1,0 +1,65 @@
+﻿{
+  "codeen_models": {
+    "codeen-coder": {
+      "fallback_model": "codeen-free",
+      "providers": [
+        {
+          "id": "codeen-coder-runpod-vllm",
+          "api_host": "https://api.runpod.ai/v2/YOUR_VLLM_ENDPOINT_ID/openai",
+          "api_token": "REPLACE_WITH_YOUR_RUNPOD_API_KEY",
+          "api_type": "vllm",
+          "input_size": 12288,
+          "model_path": "codeen-coder",
+          "weight": 1.0,
+          "keep_alive": null,
+          "tool_calling": true,
+          "nworkers": 4
+        }
+      ],
+      "providers_sleep": []
+    },
+    "codeen-free": {
+      "providers": [
+        {
+          "id": "codeen-free-runpod-vllm",
+          "api_host": "https://api.runpod.ai/v2/YOUR_OLLAMA_ENDPOINT_ID",
+          "api_token": "REPLACE_WITH_YOUR_RUNPOD_API_KEY",
+          "api_type": "runpod_ollama",
+          "input_size": 131072,
+          "model_path": "hf.co/HauhauCS/Gemma4-26B-A4B-Uncensored-HauhauCS-Balanced:Q4_K_M",
+          "weight": 1.0,
+          "keep_alive": null,
+          "tool_calling": true,
+          "nworkers": 4
+        }
+      ],
+      "providers_sleep": []
+    },
+    "auto": {
+      "fallback_model": "codeen-free",
+      "providers": [
+        {
+          "id": "codeen-auto-runpod-vllm",
+          "api_host": "https://api.runpod.ai/v2/YOUR_VLLM_ENDPOINT_ID/openai",
+          "api_token": "REPLACE_WITH_YOUR_RUNPOD_API_KEY",
+          "api_type": "vllm",
+          "input_size": 12288,
+          "model_path": "codeen-coder",
+          "weight": 1.0,
+          "keep_alive": null,
+          "tool_calling": true,
+          "nworkers": 4
+        }
+      ],
+      "providers_sleep": []
+    }
+  },
+  "active_models": {
+    "codeen_models": [
+      "codeen-coder",
+      "codeen-free",
+      "auto"
+    ]
+  }
+}
+

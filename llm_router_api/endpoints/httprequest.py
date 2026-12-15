@@ -180,6 +180,7 @@ class HttpRequestExecutor:
                 StreamConversion.VERTEX,
                 StreamConversion.VERTEX_TO_OPENAI,
                 StreamConversion.BEDROCK_TO_OPENAI,
+                StreamConversion.RUNPOD_OLLAMA_TO_OPENAI,
             ):
                 return self._stream_handler.stream_openai(
                     url="",
@@ -355,6 +356,17 @@ class HttpRequestExecutor:
                 )
             case StreamConversion.BEDROCK_TO_OPENAI:
                 return self._stream_handler.stream_bedrock_to_openai(
+                    url=full_url,
+                    payload=params,
+                    method=method,
+                    headers=headers,
+                    options=options,
+                    endpoint=self._endpoint,
+                    api_model_provider=api_model_provider,
+                    force_text=force_text,
+                )
+            case StreamConversion.RUNPOD_OLLAMA_TO_OPENAI:
+                return self._stream_handler.stream_runpod_ollama_to_openai(
                     url=full_url,
                     payload=params,
                     method=method,

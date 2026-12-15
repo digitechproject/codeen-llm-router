@@ -236,3 +236,8 @@ index.faiss
 # Helm: downloaded sub-chart tarballs (``helm dependency update``);
 # Chart.lock (the resolved versions) IS committed.
 helm_charts/*/charts/
+
+# Codeen local secrets / recordings
+resources/configs/models-config.codeen.json
+*.mp4
+logs/
