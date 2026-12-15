@@ -1,4 +1,4 @@
-﻿{
+{
   "codeen_models": {
     "codeen-coder": {
       "fallback_model": "codeen-free",
